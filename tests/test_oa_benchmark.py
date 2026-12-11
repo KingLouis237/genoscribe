@@ -53,17 +53,16 @@ def test_oa_benchmark_template_loads() -> None:
     assert benchmark.items[0].gold_answer == ""
 
 
-def test_oa_benchmark_v1_candidates_preserve_draft_gold_separation() -> None:
+def test_oa_benchmark_v1_verified_items_preserve_candidate_provenance() -> None:
     benchmark = load_oa_benchmark(Path("docs/benchmarks/oa_benchmark_v1.json"))
 
     assert benchmark.items
     assert len({item.id for item in benchmark.items}) == len(benchmark.items)
-    assert all(item.verification_status == "needs_human_review" for item in benchmark.items)
+    assert all(item.verification_status == "human_verified" for item in benchmark.items)
     assert all(item.candidate_answer for item in benchmark.items)
-    assert all(item.gold_answer == "" for item in benchmark.items)
-    assert all(not item.human_verified_by and not item.human_verified_date for item in benchmark.items)
-    with pytest.raises(ValueError, match="non-human-verified"):
-        validate_scoring_ready(benchmark)
+    assert all(item.gold_answer for item in benchmark.items)
+    assert all(item.human_verified_by and item.human_verified_date for item in benchmark.items)
+    validate_scoring_ready(benchmark)
 
 
 def test_empty_oa_benchmark_loads_but_is_not_scoring_ready(tmp_path: Path) -> None:
