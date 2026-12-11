@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 from genoscribe.corpus import load_manifest
-from genoscribe.eval.oa_benchmark import REQUIRED_ITEM_FIELDS, load_oa_benchmark, validate_scoring_ready
+from genoscribe.eval.oa_benchmark import (
+    ALLOWED_BENCHMARK_TRACKS,
+    REQUIRED_ITEM_FIELDS,
+    load_oa_benchmark,
+    validate_scoring_ready,
+)
 
 
 def _valid_item(**overrides: str) -> dict[str, str]:
@@ -18,6 +23,7 @@ def _valid_item(**overrides: str) -> dict[str, str]:
         "source_doc": "An open access genomics paper",
         "source_doc_slug": "oa_genomics_paper",
         "benchmark_track": "core_paper_mode_general",
+        "candidate_answer": "Assisted candidate answer retained as provenance.",
         "gold_answer": "Human-verified answer.",
         "expected_audit_state": "supported",
         "supporting_section_or_page": "Results, page 4",
@@ -43,13 +49,29 @@ def test_oa_benchmark_template_loads() -> None:
     assert benchmark.gold_answer_policy == "manual_human_verified_only"
     assert len(benchmark.items) == 1
     assert benchmark.items[0].verification_status == "needs_human_review"
-    assert benchmark.items[0].gold_answer.lower().startswith("todo")
+    assert benchmark.items[0].candidate_answer.lower().startswith("todo")
+    assert benchmark.items[0].gold_answer == ""
 
 
-def test_oa_benchmark_v1_file_is_empty_but_not_scoring_ready() -> None:
+def test_oa_benchmark_v1_candidates_preserve_draft_gold_separation() -> None:
     benchmark = load_oa_benchmark(Path("docs/benchmarks/oa_benchmark_v1.json"))
 
-    assert benchmark.benchmark_name == "oa_benchmark_v1"
+    assert benchmark.items
+    assert len({item.id for item in benchmark.items}) == len(benchmark.items)
+    assert all(item.verification_status == "needs_human_review" for item in benchmark.items)
+    assert all(item.candidate_answer for item in benchmark.items)
+    assert all(item.gold_answer == "" for item in benchmark.items)
+    assert all(not item.human_verified_by and not item.human_verified_date for item in benchmark.items)
+    with pytest.raises(ValueError, match="non-human-verified"):
+        validate_scoring_ready(benchmark)
+
+
+def test_empty_oa_benchmark_loads_but_is_not_scoring_ready(tmp_path: Path) -> None:
+    path = tmp_path / "empty_benchmark.json"
+    path.write_text(json.dumps({"items": []}), encoding="utf-8")
+
+    benchmark = load_oa_benchmark(path)
+
     assert benchmark.items == []
     with pytest.raises(ValueError, match="no scoring items"):
         validate_scoring_ready(benchmark)
@@ -70,17 +92,49 @@ def test_oa_benchmark_loader_rejects_missing_required_fields(tmp_path: Path) -> 
         load_oa_benchmark(path)
 
 
-def test_needs_human_review_items_load_but_are_not_scoring_ready(tmp_path: Path) -> None:
+def test_needs_human_review_items_load_with_candidate_answer_but_are_not_scoring_ready(tmp_path: Path) -> None:
     path = tmp_path / "draft.json"
     path.write_text(
-        json.dumps({"items": [_valid_item(verification_status="needs_human_review", gold_answer="DRAFT ONLY")]}),
+        json.dumps(
+            {
+                "items": [
+                    _valid_item(
+                        verification_status="needs_human_review",
+                        candidate_answer="Assisted draft answer.",
+                        gold_answer="",
+                    )
+                ]
+            }
+        ),
         encoding="utf-8",
     )
 
     benchmark = load_oa_benchmark(path)
-    assert benchmark.items[0].verification_status == "needs_human_review"
+    assert benchmark.items[0].candidate_answer == "Assisted draft answer."
+    assert benchmark.items[0].gold_answer == ""
     with pytest.raises(ValueError, match="non-human-verified"):
         validate_scoring_ready(benchmark)
+
+
+def test_needs_human_review_item_rejects_nonempty_gold_answer(tmp_path: Path) -> None:
+    path = tmp_path / "invalid_draft_gold.json"
+    path.write_text(
+        json.dumps(
+            {
+                "items": [
+                    _valid_item(
+                        verification_status="needs_human_review",
+                        candidate_answer="Assisted draft answer.",
+                        gold_answer="Draft answer in the wrong field.",
+                    )
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="empty gold_answer"):
+        load_oa_benchmark(path)
 
 
 def test_human_verified_items_load_and_can_be_scoring_ready(tmp_path: Path) -> None:
@@ -90,6 +144,25 @@ def test_human_verified_items_load_and_can_be_scoring_ready(tmp_path: Path) -> N
     benchmark = load_oa_benchmark(path)
     validate_scoring_ready(benchmark)
     assert benchmark.items[0].verification_status == "human_verified"
+    assert benchmark.items[0].candidate_answer == "Assisted candidate answer retained as provenance."
+
+
+@pytest.mark.parametrize(
+    "gold_answer",
+    [
+        "",
+        "TODO: human reviewer must supply the answer.",
+        "DRAFT ONLY - not verified.",
+        "DRAFT CANDIDATE - NEEDS HUMAN REVIEW: provisional answer.",
+    ],
+)
+def test_human_verified_item_requires_resolved_gold_answer(tmp_path: Path, gold_answer: str) -> None:
+    path = tmp_path / "unresolved_verified_answer.json"
+    path.write_text(json.dumps({"items": [_valid_item(gold_answer=gold_answer)]}), encoding="utf-8")
+
+    benchmark = load_oa_benchmark(path)
+    with pytest.raises(ValueError, match="incomplete human-verified"):
+        validate_scoring_ready(benchmark)
 
 
 def test_invalid_verification_status_is_rejected(tmp_path: Path) -> None:
@@ -134,10 +207,15 @@ def test_todo_benchmark_track_is_rejected(tmp_path: Path) -> None:
         load_oa_benchmark(path)
 
 
-def test_oa_benchmark_manifest_template_loads_empty() -> None:
-    specs = load_manifest(Path("docs/corpus/oa_benchmark_manifest.json"))
+def test_oa_benchmark_manifest_uses_valid_declared_metadata() -> None:
+    manifest_path = Path("docs/corpus/oa_benchmark_manifest.json")
+    specs = load_manifest(manifest_path)
+    documents = json.loads(manifest_path.read_text(encoding="utf-8"))["documents"]
 
-    assert specs == []
+    assert specs
+    assert len(specs) == len(documents)
+    assert all(spec.slug and spec.title and spec.filename for spec in specs)
+    assert all(document["benchmark_track"] in ALLOWED_BENCHMARK_TRACKS for document in documents)
 
 
 def test_draft_script_adds_five_non_scoring_items(tmp_path: Path) -> None:
@@ -156,5 +234,7 @@ def test_draft_script_adds_five_non_scoring_items(tmp_path: Path) -> None:
     assert len(benchmark.items) == 5
     assert {item.task_type for item in benchmark.items} == set(script.TASK_TYPES)
     assert {item.verification_status for item in benchmark.items} == {"needs_human_review"}
+    assert all(item.candidate_answer for item in benchmark.items)
+    assert all(item.gold_answer == "" for item in benchmark.items)
     with pytest.raises(ValueError, match="non-human-verified"):
         validate_scoring_ready(benchmark)

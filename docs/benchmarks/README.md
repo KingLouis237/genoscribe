@@ -55,6 +55,8 @@ The script creates five candidate items per paper:
 
 Every drafted item is written with `verification_status = "needs_human_review"`. These items must not be scored, reported as benchmark performance, or treated as gold until a human reviewer fills the verified fields and changes `verification_status` to `human_verified`.
 
+Assisted answer text belongs in `candidate_answer`; `gold_answer` must stay empty while an item needs human review. When an item is human verified, its resolved `gold_answer` becomes scoring truth while `candidate_answer` remains as annotation provenance.
+
 The validator refuses scoring-ready use when any item is not `human_verified`.
 
 ## Benchmark tracks

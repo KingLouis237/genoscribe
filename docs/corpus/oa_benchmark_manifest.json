@@ -1,5 +1,24 @@
 {
   "version": 1,
-  "purpose": "Template manifest for future public open-access benchmark papers. Keep this empty until CC-BY/open-access sources are selected and manually reviewed.",
-  "documents": []
+  "purpose": "Prospective public open-access benchmark paper manifest. Entries are candidate sources until their benchmark items are human verified.",
+  "documents": [
+    {
+      "slug": "barbitoff_variant_calling_benchmark_2022",
+      "title": "Systematic benchmark of state-of-the-art variant calling pipelines identifies major factors affecting accuracy of coding sequence variant discovery",
+      "filename": "barbitoff_variant_calling_benchmark_2022.pdf",
+      "buckets": [
+        "core_benchmark"
+      ],
+      "modes": [
+        "paper"
+      ],
+      "scope_aliases": [
+        "Barbitoff variant calling benchmark"
+      ],
+      "source_url": "https://bmcgenomics.biomedcentral.com/counter/pdf/10.1186/s12864-022-08365-3.pdf",
+      "notes": "OA benchmark pilot v0 candidate. Published 2022 in BMC Genomics. DOI: 10.1186/s12864-022-08365-3. PMCID: PMC8862519. License: CC BY 4.0. Track: core_paper_mode_general.",
+      "expected_doc_type": "paper",
+      "benchmark_track": "core_paper_mode_general"
+    }
+  ]
 }

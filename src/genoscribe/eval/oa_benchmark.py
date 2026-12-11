@@ -11,6 +11,7 @@ REQUIRED_ITEM_FIELDS = (
     "source_doc",
     "source_doc_slug",
     "benchmark_track",
+    "candidate_answer",
     "gold_answer",
     "expected_audit_state",
     "supporting_section_or_page",
@@ -59,6 +60,7 @@ class OABenchmarkItem:
     source_doc: str
     source_doc_slug: str
     benchmark_track: str
+    candidate_answer: str
     gold_answer: str
     expected_audit_state: str
     supporting_section_or_page: str
@@ -85,6 +87,12 @@ class OABenchmark:
 def _is_todo(value: str) -> bool:
     stripped = value.strip().lower()
     return not stripped or stripped.startswith("todo")
+
+
+def _has_unresolved_gold_answer(value: str) -> bool:
+    normalized = value.strip().lower()
+    unresolved_markers = ("draft candidate", "draft only", "needs human review", "needs_human_review")
+    return _is_todo(value) or any(marker in normalized for marker in unresolved_markers)
 
 
 def _validate_enum(*, value: str, allowed: Iterable[str], field: str, item_id: str) -> None:
@@ -144,7 +152,10 @@ def load_oa_benchmark(path: Path) -> OABenchmark:
             item_id=item_id,
         )
 
-        items.append(OABenchmarkItem(**values))
+        item = OABenchmarkItem(**values)
+        if item.verification_status == "needs_human_review" and item.gold_answer:
+            raise ValueError(f"Unverified OA benchmark item must have an empty gold_answer: {item.id}")
+        items.append(item)
 
     return OABenchmark(
         schema_version=int(payload.get("schema_version", 1)),
@@ -167,7 +178,7 @@ def validate_scoring_ready(benchmark: OABenchmark) -> None:
     incomplete = [
         item.id
         for item in benchmark.items
-        if _is_todo(item.gold_answer)
+        if _has_unresolved_gold_answer(item.gold_answer)
         or _is_todo(item.expected_audit_state)
         or _is_todo(item.supporting_section_or_page)
         or _is_todo(item.supporting_quote_or_paraphrase)

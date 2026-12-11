@@ -2264,3 +2264,39 @@ An empty `oa_benchmark_v1.json` is a valid pre-annotation data file and must loa
 
 ### Guardrails
 - No benchmark JSON, retrieval, synthesis, audit, demo, or validation-matrix behavior changed.
+
+## 2026-11-11 - Prospective OA benchmark pilot v0: Barbitoff et al. 2022
+### Goal
+Begin the first public open-access paper-mode benchmark pilot without evaluating GenoScribe against the candidate questions or representing draft material as gold evidence.
+
+### Implementation
+- Added the Barbitoff et al. 2022 BMC Genomics paper to the OA manifest as a `core_paper_mode_general` candidate source.
+- Added five candidate items spanning scoped-document, metric, supported-claim, unsupported-topic, and limitation/conflict tasks.
+- Kept every item at `verification_status = needs_human_review`, with blank human reviewer fields and explicit draft-answer markers.
+- Populated only provisional candidate support fields; verified support locations and paraphrases remain TODO pending manual review.
+- Updated OA tests to validate the single manifest source, five task types, draft markers, and scoring-readiness rejection.
+
+### Source and schema decisions
+Candidate answers and evidence were drafted by direct review of the public publisher/PMC article, not GenoScribe retrieval. The current corpus manifest has no dedicated year, journal, DOI, PMCID, or license fields, so those values are retained in `notes`. The existing OA drafting workflow already consumes explicit `benchmark_track` manifest metadata.
+
+### Guardrails
+- GenoScribe was not run against the candidate questions.
+- No item was marked human verified or scoring-ready.
+- No production retrieval, synthesis, audit, demo, or validation-matrix code changed.
+## 2026-11-11 - Separate OA candidate answers from certified gold
+### Problem
+The first real OA pilot stored assisted draft answers in `gold_answer` with a textual prefix. Status flags prevented scoring, but the representation still conflated provisional annotation with certified benchmark truth.
+
+### Decision
+Add required `candidate_answer` provenance while reserving `gold_answer` exclusively for human-verified truth. Unverified items must have empty gold. Verified items may retain their candidate answer, but scoring readiness requires resolved, non-draft gold.
+
+### Implementation
+- Added `candidate_answer` to the OA item schema and drafting template/script.
+- Migrated all five pilot draft answers into `candidate_answer` and cleared `gold_answer`.
+- Reject unverified items with non-empty gold during loading.
+- Reject verified items with empty, TODO, draft-candidate, draft-only, or human-review gold markers during scoring readiness checks.
+- Reworked tests around schema/state invariants rather than paper-specific scientific claims.
+
+### Guardrails
+- No GenoScribe retrieval, ingestion, benchmark execution, or production pipeline behavior changed.
+- Candidate answers remain available after verification as provenance.
