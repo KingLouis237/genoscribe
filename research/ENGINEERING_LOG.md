@@ -2300,3 +2300,25 @@ Add required `candidate_answer` provenance while reserving `gold_answer` exclusi
 ### Guardrails
 - No GenoScribe retrieval, ingestion, benchmark execution, or production pipeline behavior changed.
 - Candidate answers remain available after verification as provenance.
+
+## 2026-12-11 - Reproducible OA benchmark evaluation runner
+### Goal
+Add the smallest runner needed to evaluate a frozen, human-verified OA paper benchmark through the existing `EvidenceReviewService`, without creating a parallel retrieval or synthesis path.
+
+### Design
+- Validate the OA benchmark with `load_oa_benchmark()` and `validate_scoring_ready()` before constructing or querying the review service.
+- Resolve benchmark source slugs only through explicit manifest metadata and exact manifest filenames mapped to indexed documents; no title-keyword or fuzzy identity inference is used.
+- Pass only the frozen question, paper mode, and requested `top_k` into `run_query()`. Gold answers, candidate annotations, expected audit states, supporting text, and unsupported reasons remain outside the service call.
+- Store expected annotations only after the service result exists, then compute three deterministic checks: audit-state equality, expected-source presence in any exposed retrieval stage, and expected-source presence in final candidates.
+- Preserve existing review DTO output for candidates, final passage provenance, metrics, bundle preview, structured answer, filter traces, timings, cache statistics, and stage-hit IDs.
+- Record benchmark/tag/commit identity, current Git state, corpus inventory, exact target indexed IDs, and safe deterministic/model configuration without serializing environment variables or secrets.
+- Write reports with exclusive-create semantics into the ignored runtime reports directory; explicit existing output paths are rejected.
+
+### Known API limits
+The current review result does not expose full pre-filter passage objects, per-query provider/model invocation, or populated per-candidate BM25/reranker scores. The runner records these diagnostics as unavailable instead of reconstructing or fabricating them.
+
+### Tests and guardrails
+- Added synthetic, stub-only coverage for empty/draft benchmark rejection, unresolved manifest slugs, missing indexed sources, successful execution, deterministic audit scoring, gold isolation, experiment provenance, help safety, and no-overwrite behavior.
+- Unit tests contain no Barbitoff scientific answers and execute no real benchmark question.
+- Production retrieval, target inference, synthesis, audit classification, evidence bundles, frozen questions/answers, and legacy matrices are unchanged.
+- The real OA runner was not executed during implementation.
